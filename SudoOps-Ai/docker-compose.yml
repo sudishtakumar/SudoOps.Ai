@@ -1,0 +1,99 @@
+version: "3.9"
+
+services:
+  # ═════════════════════════════════════════════════════════════════════════
+  # Databases & infrastructure
+  # ═════════════════════════════════════════════════════════════════════════
+  postgres:
+    image: postgres:16-alpine
+    container_name: sudoops-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-sudoops_ai}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sudoops-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # ═════════════════════════════════════════════════════════════════════════
+  # Application services
+  # ═════════════════════════════════════════════════════════════════════════
+  django:
+    build:
+      context: ./backend/django_app
+      dockerfile: ../../docker/Dockerfile.django
+    container_name: sudoops-django
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py seed_academy &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+    ports:
+      - "8000:8000"
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - ./backend/django_app:/app
+
+  celery:
+    build:
+      context: ./backend/django_app
+      dockerfile: ../../docker/Dockerfile.django
+    container_name: sudoops-celery
+    command: celery -A config worker -l info
+    env_file: .env
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend/django_app:/app
+
+  agent_runner:
+    build:
+      context: ./backend/flask_services/agent_runner
+      dockerfile: ../../../docker/Dockerfile.flask
+    container_name: sudoops-agent-runner
+    ports:
+      - "5001:5001"
+    env_file: .env
+    depends_on:
+      - redis
+
+  ai_gateway:
+    build:
+      context: ./backend/flask_services/ai_gateway
+      dockerfile: ../../../docker/Dockerfile.flask
+    container_name: sudoops-ai-gateway
+    ports:
+      - "5002:5002"
+    env_file: .env
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: sudoops-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/src:/app/src
+
+volumes:
+  postgres_data:
+  redis_data:

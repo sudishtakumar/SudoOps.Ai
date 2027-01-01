@@ -1,0 +1,12 @@
+# SudoOps AI — every Python package the backend needs, in one install:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Works with Python 3.9 – 3.12 (tested on 3.9.6 locally, 3.11 in Docker).
+# The frontend's packages are in frontend/package.json (npm install).
+# Full list of tools, packages, settings and run commands: SudoOps-AI-Requirements.xlsx
+#
+# Each part also has its own file, so it can run in its own environment:
+#   backend/django_app/requirements.txt                 Django API      :8000
+#   backend/flask_services/agent_runner/requirements.txt agent_runner    :5001
+#   backend/flask_services/ai_gateway/requirements.txt   ai_gateway      :5002
+-r backend/django_app/requirements.txt
+-r backend/flask_services/requirements.txt
